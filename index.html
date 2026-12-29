@@ -1021,6 +1021,20 @@
     .mode-card h3 { margin: 0; color: #67e8f9; font-size: 1.2rem; }
     .mode-card label { display: flex; flex-direction: column; gap: 4px; font-weight: 800; color: #fde68a; font-size: .9rem; }
     .mode-card .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    /* الشريط العلوي: الهدية ظاهرة دائماً */
+    .topbar { flex-wrap: wrap; }
+    .actions { margin-inline-start: auto; }
+    .hud-stats, .hud-stats.visible { display: flex; flex: 0 0 auto; order: -1; }
+    #giftBox { border-color: rgba(244,114,182,.65); background: linear-gradient(135deg, rgba(236,72,153,.24), rgba(139,92,246,.22)); }
+    .app:not(.in-game) #brandBlock { display: none !important; }
+    .app:not(.in-game) .hud-stats .stat-box:not(#giftBox) { display: none; }
+    .app:not(.in-game) #giftBox { min-width: 96px; }
+    .app.in-game #brandBlock { display: flex !important; }
+    .app.in-game .hud-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; flex: 1 0 100%; order: 3; }
+    .app.in-game .hud-stats .stat-box { min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 48px; }
+    /* مسافة بين شارة الهدية وشارة الرقم القياسي */
+    #recordBadgeWrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    #recordBadgeWrap > * { margin: 0; }
   </style>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1e1b4b">
@@ -1039,6 +1053,10 @@
       </div>
 
       <div class="hud-stats" id="hudStats">
+        <div class="stat-box" id="giftBox">
+          <span class="stat-label">الهدايا</span>
+          <span class="stat-value">🎁 <span id="giftVal">0</span></span>
+        </div>
         <div class="stat-box target">
           <span class="stat-label">المطلوب</span>
           <span class="stat-value" id="targetVal">1</span>
@@ -1208,10 +1226,10 @@
         <div class="panel small">
           <div class="result-icon">🚪</div>
           <h2>تأكيد الخروج</h2>
-          <p class="subtitle">هل تريد فعلاً الخروج من الجولة الحالية والعودة للشاشة الرئيسية؟</p>
+          <p class="subtitle">هل تريد فعلاً الخروج من اللعبة؟<br><span dir="ltr">Exit the game?</span></p>
           <div class="btn-row">
-            <button class="btn-secondary" id="btnCancelExit">لا، متابعة اللعب</button>
-            <button class="btn-danger" id="btnConfirmExit">نعم، خروج</button>
+            <button class="btn-secondary" id="btnCancelExit">لا / No</button>
+            <button class="btn-danger" id="btnConfirmExit">نعم / Yes</button>
           </div>
         </div>
       </div>
@@ -1573,7 +1591,7 @@
       const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
       const store = {
         get(k) { try { return parseInt(localStorage.getItem(k), 10) || 0; } catch (e) { return 0; } },
-        set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+        set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} if (k === 'speed_voronoi_gifts') document.getElementById('giftVal').textContent = v; }
       };
 
       function sfxWrong() {
@@ -2270,34 +2288,34 @@
       btnExitX.addEventListener('click', requestExit);
       btnCancelExit.addEventListener('click', cancelExit);
       btnConfirmExit.addEventListener('click', () => {
-        if (state.prevPhaseBeforePause === 'setup') {
-          stopConfetti();
-          stopTimer();
-          stopMusic();
-          exitOverlay.classList.add('hidden');
-          setupOverlay.classList.add('hidden');
-          readyOverlay.classList.add('hidden');
-          resultOverlay.classList.add('hidden');
-          svg.classList.add('blurred');
-          const byePanel = document.createElement('div');
-          byePanel.className = 'overlay';
-          byePanel.id = 'byeOverlay';
-          byePanel.style.zIndex = '30';
-          byePanel.innerHTML = `<div class="panel small">
+        exitApp();
+      });
+
+      // إغلاق اللعبة نهائياً (يعمل في النسخة المثبتة على الموبايل)
+      function exitApp() {
+        stopConfetti();
+        stopTimer();
+        stopMusic();
+        state.phase = 'exit';
+        if (state.audioCtx) { state.audioCtx.close().catch(() => {}); state.audioCtx = null; }
+        exitOverlay.classList.add('hidden');
+        window.close();
+        // إذا لم يسمح الموبايل بالإغلاق تظهر هذه الشاشة
+        setTimeout(() => {
+          const bye = document.createElement('div');
+          bye.className = 'overlay';
+          bye.id = 'byeOverlay';
+          bye.style.zIndex = '30';
+          bye.innerHTML = `<div class="panel small">
             <div class="result-icon">👋</div>
             <h2>إلى اللقاء!</h2>
-            <p class="subtitle">تم الخروج من لعبة «سباق الأرقام». يمكنك العودة للعب في أي وقت.</p>
+            <p class="subtitle">اسحب الشاشة من الأسفل أو اكبس زر الهاتف الرئيسي للعودة إلى سطح المكتب.</p>
             <button class="btn-primary" id="btnReenter">العودة إلى اللعبة</button>
           </div>`;
-          document.querySelector('.board-card').appendChild(byePanel);
-          document.getElementById('btnReenter').addEventListener('click', () => {
-            byePanel.remove();
-            showSetup();
-          });
-        } else {
-          showSetup();
-        }
-      });
+          document.querySelector('.board-card').appendChild(bye);
+          document.getElementById('btnReenter').addEventListener('click', () => { bye.remove(); showSetup(); });
+        }, 500);
+      }
       btnPlayAgain.addEventListener('click', prepareRound);
       btnBackSetup.addEventListener('click', showSetup);
 
@@ -2337,6 +2355,7 @@
 
       window.addEventListener('load', () => {
         resizeConfetti();
+        document.getElementById('giftVal').textContent = store.get('speed_voronoi_gifts');
         updateBestNote();
         buildBoard(state.level);
       });
